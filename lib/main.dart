@@ -1,138 +1,257 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'firebase_options.dart';
 import 'database_helper.dart';
-import 'product.dart';
+import 'grade.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-  runApp(const ProductInventoryTracker());
+  await Firebase.initializeApp();
+  runApp(const StudentGradeBook());
 }
 
-class ProductInventoryTracker extends StatelessWidget {
-  const ProductInventoryTracker({super.key});
+class StudentGradeBook extends StatelessWidget {
+  const StudentGradeBook({super.key});
 
   @override
   Widget build(BuildContext context) {
     return const MaterialApp(
-      title: 'Cloud-Based Product Inventory Tracker',
+      title: 'Student Grade Book',
       debugShowCheckedModeBanner: false,
-      home: ProductScreen(),
+      home: GradeBookScreen(),
     );
   }
 }
 
-class ProductScreen extends StatefulWidget {
-  const ProductScreen({super.key});
+class GradeBookScreen extends StatefulWidget {
+  const GradeBookScreen({super.key});
 
   @override
-  State<ProductScreen> createState() => _ProductScreenState();
+  State<GradeBookScreen> createState() => _GradeBookScreenState();
 }
 
-class _ProductScreenState extends State<ProductScreen> {
+class _GradeBookScreenState extends State<GradeBookScreen> {
   final _nameController = TextEditingController();
-  final _quantityController = TextEditingController();
-  final _priceController = TextEditingController();
-  final _searchController = TextEditingController();  // Added for search functionality
+  final _subjectController = TextEditingController();
+  final _marksController = TextEditingController();
+  final _gradeController = TextEditingController();
+  final _searchController = TextEditingController();
 
-  late Stream<List<Product>> _productsStream;
+  String _searchQuery = '';
+
+  late Stream<List<Grade>> _gradesStream;
 
   @override
   void initState() {
     super.initState();
-    _productsStream = DatabaseHelper().getAllProducts();
+    _gradesStream = DatabaseHelper().getAllGrades();
   }
 
   void _clearFields() {
     _nameController.clear();
-    _quantityController.clear();
-    _priceController.clear();
+    _subjectController.clear();
+    _marksController.clear();
+    _gradeController.clear();
   }
 
-  void _addProduct() async {
+  void _addGrade() async {
     if (_nameController.text.isEmpty ||
-        _quantityController.text.isEmpty ||
-        _priceController.text.isEmpty) {
+        _subjectController.text.isEmpty ||
+        _marksController.text.isEmpty ||
+        _gradeController.text.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(" Please fill all fields")),
+        const SnackBar(content: Text("⚠️ Please fill all fields")),
       );
       return;
     }
     try {
-      final newProduct = Product(
-        name: _nameController.text.trim(),
-        quantity: int.tryParse(_quantityController.text) ?? 0,
-        price: double.tryParse(_priceController.text) ?? 0.0,
+      final newGrade = Grade(
+        studentName: _nameController.text.trim(),
+        subject: _subjectController.text.trim(),
+        marks: double.tryParse(_marksController.text) ?? 0.0,
+        grade: _gradeController.text.trim(),
       );
-      await DatabaseHelper().insertProduct(newProduct);
+      await DatabaseHelper().insertGrade(newGrade);
       if (!mounted) return;
       _clearFields();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(" The newly created Product added successfully to the database and fields!"),
+          content: Text("✅ Grade added successfully!"),
           duration: Duration(seconds: 2),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(" Error in  adding  the product: $e")),
+        SnackBar(content: Text("❌ Error adding grade: $e")),
       );
     }
+  }
+
+  void _deleteGrade(String id) async {
+    try {
+      await DatabaseHelper().deleteGrade(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("🗑️ Grade deleted"),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("❌ Error deleting grade: $e")),
+      );
+    }
+  }
+
+  void _updateGrade(Grade grade) {
+    // Fill inputs with current grade data
+    _nameController.text = grade.studentName;
+    _subjectController.text = grade.subject;
+    _marksController.text = grade.marks.toStringAsFixed(1);
+    _gradeController.text = grade.grade;
+
+    // Show dialog for updating grade
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Update Grade"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: "Name"),
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+            TextField(
+              controller: _subjectController,
+              decoration: const InputDecoration(labelText: "Subject"),
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+            TextField(
+              controller: _marksController,
+              decoration: const InputDecoration(labelText: "Marks"),
+              keyboardType: TextInputType.number,
+            ),
+            TextField(
+              controller: _gradeController,
+              decoration: const InputDecoration(labelText: "Grade"),
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              try {
+                final updatedGrade = Grade(
+                  id: grade.id,
+                  studentName: _nameController.text.trim(),
+                  subject: _subjectController.text.trim(),
+                  marks: double.tryParse(_marksController.text) ?? 0.0,
+                  grade: _gradeController.text.trim(),
+                );
+                await DatabaseHelper().updateGrade(updatedGrade);
+                if (!mounted) return;
+                _clearFields();
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text("✏️ Grade updated successfully!"),
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              } catch (e) {
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text("❌ Error updating grade: $e")),
+                );
+              }
+            },
+            child: const Text("Save"),
+          ),
+          TextButton(
+            onPressed: () {
+              _clearFields();
+              Navigator.pop(context);
+            },
+            child: const Text("Cancel"),
+          )
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text(" Cloud-Based Product Inventory Tracker")),
+      appBar: AppBar(title: const Text("📚 Student Grade Book")),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            // Search Field Added Here
-            TextField(
-              controller: _searchController,
-              decoration: const InputDecoration(
-                labelText: "Search Products by Name",
-                prefixIcon: Icon(Icons.search),
-              ),
-              onChanged: (value) {
-                setState(() {});  
-              },
-              autocorrect: false,
-              enableSuggestions: false,
-            ),
-            const SizedBox(height: 10),
             TextField(
               controller: _nameController,
-              decoration: const InputDecoration(labelText: "Product Name"),
+              decoration: const InputDecoration(labelText: "Student Name"),
               autocorrect: false,
               enableSuggestions: false,
             ),
             TextField(
-              controller: _quantityController,
-              decoration: const InputDecoration(labelText: "Quantity"),
+              controller: _subjectController,
+              decoration: const InputDecoration(labelText: "Subject"),
+              autocorrect: false,
+              enableSuggestions: false,
+            ),
+            TextField(
+              controller: _marksController,
+              decoration: const InputDecoration(labelText: "Marks"),
               keyboardType: TextInputType.number,
               autocorrect: false,
               enableSuggestions: false,
             ),
             TextField(
-              controller: _priceController,
-              decoration: const InputDecoration(labelText: "Price"),
-              keyboardType: TextInputType.number,
+              controller: _gradeController,
+              decoration: const InputDecoration(labelText: "Grade"),
               autocorrect: false,
               enableSuggestions: false,
             ),
             const SizedBox(height: 10),
-            ElevatedButton(onPressed: _addProduct, child: const Text("Save Product")),
+            ElevatedButton(onPressed: _addGrade, child: const Text("Add Grade")),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: const InputDecoration(
+                      labelText: "Search by Name or Subject",
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    autocorrect: false,
+                    enableSuggestions: false,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: () {
+                    setState(() {
+                      _searchQuery = _searchController.text.toLowerCase();
+                    });
+                  },
+                  child: const Text("Search"),
+                ),
+              ],
+            ),
             const SizedBox(height: 10),
             Expanded(
-              child: StreamBuilder<List<Product>>(
-                stream: _productsStream,
+              child: StreamBuilder<List<Grade>>(
+                stream: _gradesStream,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
                     return Center(child: Text("Error: ${snapshot.error}"));
@@ -140,39 +259,44 @@ class _ProductScreenState extends State<ProductScreen> {
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final allProducts = snapshot.data!;
-                  
-                  final searchQuery = _searchController.text.trim().toLowerCase();
-                  final products = searchQuery.isEmpty
-                      ? allProducts
-                      : allProducts.where((product) => product.name.toLowerCase().contains(searchQuery)).toList();
-                  
-                  double totalStockValue = 0.0;
-                  if (products.isNotEmpty) {
-                    totalStockValue = products.fold(0.0, (double sum, Product p) => sum + (p.quantity * p.price));
+                  final allGrades = snapshot.data!;
+                  final grades = _searchQuery.isEmpty
+                      ? allGrades
+                      : allGrades.where((grade) =>
+                          grade.studentName.toLowerCase().contains(_searchQuery) ||
+                          grade.subject.toLowerCase().contains(_searchQuery)).toList();
+                  double averageMarks = 0.0;
+                  if (grades.isNotEmpty) {
+                    averageMarks = grades.fold(0.0, (double sum, Grade g) => sum + g.marks) / grades.length;
                   }
-                  if (products.isEmpty) {
-                    return const Center(child: Text("No products  are found"));
+                  if (grades.isEmpty) {
+                    return const Center(child: Text("No grades found"));
                   }
                   return Column(
                     children: [
                       Expanded(
                         child: ListView.builder(
-                          itemCount: products.length,
+                          itemCount: grades.length,
                           itemBuilder: (context, index) {
-                            final product = products[index];
-                            bool lowStock = product.quantity < 5;
+                            final grade = grades[index];
                             return Card(
                               child: ListTile(
-                                title: Text(product.name),
+                                title: Text("${grade.studentName} - ${grade.subject}"),
                                 subtitle: Text(
-                                    "Quantity: ${product.quantity} | Price: \$${product.price.toStringAsFixed(2)}"),
-                                trailing: lowStock
-                                    ? const Text(
-                                        "Low Stock!",
-                                        style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-                                      )
-                                    : null,
+                                    "Marks: ${grade.marks.toStringAsFixed(1)} | Grade: ${grade.grade}"),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      icon: const Icon(Icons.edit, color: Colors.blue),
+                                      onPressed: () => _updateGrade(grade),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.delete, color: Colors.red),
+                                      onPressed: () => _deleteGrade(grade.id!),
+                                    )
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -182,7 +306,7 @@ class _ProductScreenState extends State<ProductScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 8.0),
                         child: Text(
-                          "📊 Total Stock Value: \$${totalStockValue.toStringAsFixed(2)}",
+                          "📊 Average Marks: ${averageMarks.toStringAsFixed(2)}",
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,

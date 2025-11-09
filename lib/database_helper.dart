@@ -1,31 +1,27 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'product.dart';
+import 'grade.dart';
 
 class DatabaseHelper {
-  static final CollectionReference products =
-      FirebaseFirestore.instance.collection('products');
+  static final CollectionReference grades =
+      FirebaseFirestore.instance.collection('grades');
 
-  Future<void> insertProduct(Product product) async {
-    await products.add(product.toMap());
+  Future<void> insertGrade(Grade grade) async {
+    await grades.add(grade.toMap());
   }
 
-  Stream<List<Product>> getAllProducts() {
-    return products.snapshots().map((snapshot) => snapshot.docs
-        .map((doc) => Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
+  Stream<List<Grade>> getAllGrades() {
+    return grades.snapshots().map((snapshot) => snapshot.docs
+        .map((doc) => Grade.fromMap(doc.data() as Map<String, dynamic>, doc.id))
         .toList());
   }
 
-
-  Stream<List<Product>> getProductsByName(String query) {
-    if (query.isEmpty) {
-      return getAllProducts();  // If no query, return all products
+  Future<void> updateGrade(Grade grade) async {
+    if (grade.id != null) {
+      await grades.doc(grade.id).update(grade.toMap());
     }
-    return products
-        .where('name', isGreaterThanOrEqualTo: query)
-        .where('name', isLessThan: query + '\uf8ff')  // For prefix matching (e.g., "App" matches "Apple")
-        .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-            .toList());
+  }
+
+  Future<void> deleteGrade(String id) async {
+    await grades.doc(id).delete();
   }
 }
